@@ -14,6 +14,9 @@ COPY app.py .
 COPY predict.py .
 COPY storage.py .
 
+# Copiar la configuración visual de Streamlit
+COPY .streamlit/ .streamlit/
+
 # Copiar el modelo descargado desde Google Cloud
 COPY model.onnx .
 
