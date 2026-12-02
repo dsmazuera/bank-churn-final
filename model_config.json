@@ -1,0 +1,5 @@
+{
+    "model_version": "v1",
+    "model_uri": "gs://bank-churn-final/models/bank_churn_v1.onnx",
+    "test_data_uri": "gs://bank-churn-final/data/test_data.csv"
+}
