@@ -245,7 +245,32 @@ with tab2:
 
             col1.metric("Total predicciones", total)
             col2.metric("Abandono", churn)
-            col3.metric("Permanencia", retained)
+            col3.metric("Permanencia", retained) 
+            
+            st.markdown("""
+                <style>
+                [data-testid="stMetric"]:has(
+                    [data-testid="stMetricLabel"]
+                ) {
+                    color: #142B45;
+                }
+
+                [data-testid="stColumn"]:nth-child(2)
+                [data-testid="stMetric"] p,
+                [data-testid="stColumn"]:nth-child(2)
+                [data-testid="stMetricValue"] {
+                    color: #C83E4D !important;
+                }
+
+                [data-testid="stColumn"]:nth-child(3)
+                [data-testid="stMetric"] p,
+                [data-testid="stColumn"]:nth-child(3)
+                [data-testid="stMetricValue"] {
+                    color: #16845B !important;
+                }
+                </style>
+            """, unsafe_allow_html=True)
+
 
             st.subheader("Distribución de resultados")
 
