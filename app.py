@@ -3,6 +3,7 @@ import os
 import json
 import pandas as pd
 import streamlit as st
+import altair as alt
 
 from google.cloud import storage
 from google.api_core.exceptions import NotFound
@@ -248,11 +249,30 @@ with tab2:
 
             st.subheader("Distribución de resultados")
 
-            chart_data = pd.DataFrame({
-                "Cantidad": [retained, churn]
-            }, index=["Permanencia", "Abandono"])
+            
+            chart_df = pd.DataFrame({
+                "Resultado": ["Abandono", "Permanencia"],
+                "Cantidad": [churn, retained]
+            })
 
-            st.bar_chart(chart_data)
+            chart = alt.Chart(chart_df).mark_bar(size=100).encode(
+                x=alt.X("Resultado:N", title=None,
+                        axis=alt.Axis(labelAngle=0)),
+                y=alt.Y("Cantidad:Q", title="Predicciones"),
+                color=alt.Color(
+                    "Resultado:N",
+                    scale=alt.Scale(
+                        domain=["Abandono", "Permanencia"],
+                        range=["#C83E4D", "#16845B"]
+                    ),
+                    legend=None
+                ),
+                tooltip=["Resultado", "Cantidad"]
+            )
+
+            st.altair_chart(chart.properties(height=350),
+                            use_container_width=True)
+
 
             # Preparar tabla
             history["Resultado"] = history["prediction"].map({
