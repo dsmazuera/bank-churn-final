@@ -1,0 +1,141 @@
+
+name: Bank Churn CI-CD
+
+# Ejecutar el pipeline con cada push
+on:
+  push:
+    branches:
+      - dev
+      - prod
+
+# Permisos para autenticación con Google Cloud
+permissions:
+  contents: read
+  id-token: write
+
+# Evitar despliegues simultáneos en la misma rama
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  ENVIRONMENT: ${{ github.ref_name }}
+
+jobs:
+
+  # JOB 1: PRUEBAS AUTOMÁTICAS
+  test:
+    name: Test Model
+    runs-on: ubuntu-latest
+
+    outputs:
+      model_sha: ${{ steps.checksum.outputs.sha }}
+
+    steps:
+
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Autenticarse en Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configurar Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Descargar modelo y datos de prueba
+        run: |
+          MODEL_URI=$(jq -r '.model_uri' model_config.json)
+          TEST_URI=$(jq -r '.test_data_uri' model_config.json)
+
+          gcloud storage cp "$MODEL_URI" model.onnx
+          gcloud storage cp "$TEST_URI" test_data.csv
+
+      - name: Identificar modelo descargado
+        id: checksum
+        run: |
+          echo "sha=$(sha256sum model.onnx | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+      - name: Ejecutar pruebas automáticas
+        run: python -m pytest tests/ -v -s
+
+
+  # JOB 2: CONSTRUCCIÓN Y DESPLIEGUE
+  build-promote:
+    name: Build and Promote
+    runs-on: ubuntu-latest
+
+    # Solo se ejecuta si las pruebas son exitosas
+    needs: test
+
+    steps:
+
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Autenticarse en Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Configurar Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Descargar modelo ONNX
+        run: |
+          MODEL_URI=$(jq -r '.model_uri' model_config.json)
+          gcloud storage cp "$MODEL_URI" model.onnx
+
+      - name: Verificar modelo probado
+        env:
+          EXPECTED_SHA: ${{ needs.test.outputs.model_sha }}
+        run: |
+          echo "$EXPECTED_SHA  model.onnx" | sha256sum --check
+
+      - name: Configurar versión e imagen Docker
+        run: |
+          MODEL_VERSION=$(jq -r '.model_version' model_config.json)
+          IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/bank-churn-docker/bank-churn:$ENVIRONMENT-$GITHUB_SHA"
+
+          echo "MODEL_VERSION=$MODEL_VERSION" >> "$GITHUB_ENV"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Autenticar Docker
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+
+      - name: Construir imagen Docker
+        run: docker build -t "$IMAGE" .
+
+      - name: Publicar imagen Docker
+        run: docker push "$IMAGE"
+
+      - name: Desplegar en Cloud Run
+        run: |
+          gcloud run deploy "bank-churn-$ENVIRONMENT" \
+            --image="$IMAGE" \
+            --project="$PROJECT_ID" \
+            --region="$REGION" \
+            --platform=managed \
+            --service-account="churn-runtime@$PROJECT_ID.iam.gserviceaccount.com" \
+            --set-env-vars="ENVIRONMENT=$ENVIRONMENT,MODEL_VERSION=$MODEL_VERSION" \
+            --port=8080 \
+            --memory=1Gi \
+            --cpu=1 \
+            --min-instances=0 \
+            --max-instances=1 \
+            --allow-unauthenticated \
+            --quiet
