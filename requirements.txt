@@ -1,0 +1,7 @@
+streamlit
+numpy
+pandas
+onnxruntime
+google-cloud-storage
+scikit-learn
+pytest
