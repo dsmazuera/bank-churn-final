@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+
+# Modelos de Machine Learning
+*.onnx
+
+# Datos de entrenamiento y prueba
+*.csv
+
+# Credenciales temporales de Google Cloud
+gha-creds-*.json
+
+# Archivos locales de predicciones
+predicciones_dev.txt
+predicciones_prod.txt
